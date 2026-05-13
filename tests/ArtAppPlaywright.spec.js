@@ -1,168 +1,128 @@
-// @ts-check
 import { test, expect } from '@playwright/test';
+import { MapPage } from '../Pages/mapPage';
+import { ShopPage } from '../Pages/shopPage';
+import { CheckoutPage } from '../Pages/checkoutPage';
+import { testData } from '../test-data/artData';
 
-// Ordering a Painting
 test('Order a painting', async ({ page }) => {
-  await page.goto('https://allura.oceania-artexperience.com/map');
 
-  const footerButtonCurrent = page.locator('.nav-link.active');
-  const footerButtons = page.locator('.nav-link');
-  const navigation = page.locator('.navigation');
+  const map = new MapPage(page);
+  const shop = new ShopPage(page);
+  const checkout = new CheckoutPage(page);
 
-// Click Deck 6 > Click the Painting 'In the Garden'
-  await page.getByRole('button', { name: 'Deck 6' }).click();
-  await page.locator('[alt="In the Garden"]').click(); 
-  
-// Click Shop button > Click order button
-  await page.locator('.shop-button').click();
-  await page.locator('.order-button').click();
+// Ts 1 - Navigate to map
+  await map.goto();
 
-// Verify the painting name is correct
-  const paintingName = page.locator('.art-piece');
-  await paintingName.scrollIntoViewIfNeeded();
-  await expect(paintingName).toContainText(/In the Garden/i);
+// Ts 2 - Select painting
+  await map.selectDeck(testData.painting.deck);
+  await map.selectPainting(testData.painting.name);
 
+// Ts 3 - Go to shop & order
+  await shop.goToShop();
+  await shop.orderPainting();
 
-// Negative Tests:
-// Leaving all fields empty
-  await page.locator('.purchase-button').click();
-  const termsCheckbox = page.getByRole('checkbox', {
-  name: /please confirm you accept/i});
-  await expect(termsCheckbox).not.toBeChecked();
-  await expect(page).toHaveURL(/art-pieces/i);
-  await termsCheckbox.check();
-  await page.locator('.purchase-button').click();
-  await expect(page.getByText(/zip code is required/i)).toBeVisible();
-  
+// Ts 4 - Verify correct painting
+  const paintingName = await shop.getPaintingName();
+  expect(paintingName).toContain(testData.painting.name);
 
-// Fill out the form
-  const dropdown = page.locator('.dropdown');
-  await dropdown.nth(0).click()
-  await page.getByRole('option').nth(1).click();
+// Ts 5 - Accept terms & fill form
+  await checkout.acceptTerms();
+  await checkout.fillForm(testData.user);
 
-  await dropdown.nth(1).click()
-  await page.getByRole('option').nth(2).click();
+// Ts 6 - Purchase
+  await checkout.purchase();
 
-  
-// First Name
-  await page.getByLabel('First Name*').fill('Sheraz');
+// Ts 7 - Verify success
+  const successMessage = await checkout.getSuccessMessage();
+  expect(successMessage).toContain('Order Placed');
 
-// Last Name
-  const lastNameInput = page.getByLabel('Last Name*');
-  await lastNameInput.scrollIntoViewIfNeeded();
-  await lastNameInput.fill('Ahmed');
-
-// Date of Birth
-  const dobInput = page.getByLabel('Date of Birth*');
-  await dobInput.scrollIntoViewIfNeeded();
-  await dobInput.type('25102002');
-
-// Statement Number
-  const statementNumberInput = page.getByLabel('Stateroom Number*');
-  await statementNumberInput.scrollIntoViewIfNeeded();
-  await statementNumberInput.fill('STAT-123456');
-
-// Booking Number
-  await page.getByLabel('Booking Number').fill('BOOK-78910');
-
-// Shipping Contact
-  const shippingContactInput = page.getByLabel('Shipping Contact*');
-  await shippingContactInput.scrollIntoViewIfNeeded();
-  await shippingContactInput.fill('Sheraz Ahmed');
-
-// Email Address
-  const emailAddressInput = page.getByLabel('Email Address*');
-  await emailAddressInput.scrollIntoViewIfNeeded();
-  await emailAddressInput.fill('sheraz.ahmed@conductr.com');
-
-// Open Shipping Region dropdown > Change region
-  await page.getByRole('button', { name: 'United States (Mainland)' }).click();
-  await page.mouse.wheel(0, 200);
-  await page.getByText('United States (Alaska & Hawaii)').click();
-
-// Shipping Address
-  await page.getByLabel('Apartment, suite, business etc').fill('Conductr');
-  await page.getByLabel('Street*').fill('Thomas Street');
-  await page.getByLabel('City*').fill('Manchester');
-  await page.getByLabel('PostalCode*').fill('M32 0JT');
-
-// Accept T's & C's > Purchase Item
-  await page.mouse.wheel(0, 1000);
-  await termsCheckbox.check();
-
-  await page.locator('.purchase-button').click();
-
-// Verify order confirmation message
-await expect(page.getByText(/order placed/i)).toBeVisible();
+// Backend API Validation - allura.oceania-artexperience.com/api/authentication/login?ReturnUrl=%2Fmanagement%2Forders
 });
 
+test('Cannot purchase without filling details', async ({ page }) => {
 
-// General UI Testing
-test.only('Correct Text are displayed', async ({ page }) => {
-  await page.goto('https://allura.oceania-artexperience.com/map');
+  const map = new MapPage(page);
+  const shop = new ShopPage(page);
+  const checkout = new CheckoutPage(page);
 
-//Recallable Selectors
-  const title = page.locator('.header');
-  const footerButtonCurrent = page.locator('.nav-link.active');
-  const footerButtons = page.locator('.nav-link');
-  const navigation = page.locator('.navigation');
+  await map.goto();
+  await map.selectDeck(testData.painting.deck);
+  await map.selectPainting(testData.painting.name);
 
-//Correct Title
-  await expect(title)
-    .toContainText(/oceania allura/i);
+  await shop.goToShop();
+  await shop.orderPainting();
 
+  await checkout.submitEmptyForm();
 
-  await expect(footerButtonCurrent)
-    .toContainText(/map/i);
+  await expect(checkout.termsCheckbox).not.toBeChecked();
 
-  await expect(footerButtons).toContainText([
-  'Scan QR',
-  'Collection',
-  'Shop'
-]);
+// Validating the error messages appear upon leaving fields empty
+  await checkout.acceptTerms();
+  await checkout.submitEmptyForm();
 
-  await page.locator('[alt="Deck Selector"]').click();
+  await page.waitForTimeout(2000);
+  const hasError = await checkout.hasEmptyFieldError();
+  expect(hasError).toBeTruthy();
+});
+
+test('Correct Text are displayed', async ({ page }) => {
+
+  const map = new MapPage(page);
+
+  await map.goto();
+
+// Title checks
+  await expect(map.title).toContainText(/oceania allura/i);
+  await expect(map.footerButtonCurrent).toContainText(/map/i);
+
+  await expect(map.footerButtons).toContainText([
+    'Scan QR',
+    'Collection',
+    'Shop'
+  ]);
+
+// Deck selector
+  await map.toggleDeckSelector();
   await expect(page.getByRole('button', { name: 'Deck 6' }))
-  .not.toBeVisible();
+    .not.toBeVisible();
 
-   await page.locator('[alt="Deck Selector"]').click();
+  await map.toggleDeckSelector();
 
-   await page.getByRole('button', { name: 'Deck 6' }).click();
-   await expect(title)
-    .toContainText(/deck 6/i);
+  await map.selectDeck('Deck 6');
+  await expect(map.title).toContainText(/deck 6/i);
 
-  await page.getByRole('button', { name: 'Deck 5' }).click();
+  await map.selectDeck('Deck 5');
 
-//Play videos
+// Validating Video
   await page.locator('[alt="Morgan"]').click();
   await page.locator('[alt="Play Video"]').click();
+
   const video = page.locator('#film');
   const time1 = await video.evaluate(v => v.currentTime);
   await page.waitForTimeout(3000);
   const time2 = await video.evaluate(v => v.currentTime);
   expect(time2).toBeGreaterThan(time1);
+
   await page.goBack();
 
-  /*await page.getByRole('button', { name: /scan qr/i }).click();
-  await expect(page).toHaveURL(/scan/);*/
-
+// Collection Page
   await page.locator('a[href="collection"]').click();
   await page.waitForLoadState('networkidle');
-  await expect(title)
-    .toContainText(/my collection/i);
+  await expect(map.title).toContainText(/my collection/i);
 
+// Shop Page
   await page.locator('a[href="art-pieces"]').click();
   await page.waitForLoadState('networkidle');
-  await expect(title)
-    .toContainText(/Limited Edition Prints/i);
+  await expect(map.title).toContainText(/Limited Edition Prints/i);
 
-const dropdown = page.locator('.dropdown');
-const options = page.getByRole('option');
+// Filtering
+  const dropdown = page.locator('.dropdown');
+  const options = page.getByRole('option');
 
   await dropdown.click();
   await expect(page.getByRole('listbox')).toBeVisible();
 
-  await expect(options).toHaveCount(10); // adjust based on actual number
+  await expect(options).toHaveCount(10);
 
   await page.getByRole('option', { name: /lee kaloidis/i }).click();
   await expect(dropdown).toContainText(/lee kaloidis/i);
