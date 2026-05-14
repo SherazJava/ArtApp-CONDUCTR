@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { MapPage } from '../Pages/MapPage';
-import { ShopPage } from '../Pages/shopPage';
-import { CheckoutPage } from '../Pages/checkoutPage';
-import { testData } from '../test-data/artData';
+import { ShopPage } from '../Pages/ShopPage';
+import { CheckoutPage } from '../Pages/CheckoutPage';
+import { testData } from '../test-data/ArtData';
 
 test('Order a painting', async ({ page }) => {
 
